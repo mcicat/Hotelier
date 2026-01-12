@@ -1,4 +1,6 @@
 ﻿@inherits LayoutComponentBase
+@inject IAuthService AuthService
+@inject NavigationManager Nav
 
 <div class="page">
     <div class="sidebar">
@@ -8,6 +10,17 @@
     <main>
         <div class="top-row px-4">
             <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+            <span class="ms-auto">
+                <AuthorizeView>
+                    <Authorized>
+                        <span class="me-2 text-light">Signed in as @AuthService.UserName</span>
+                        <button class="btn btn-sm btn-outline-light" @onclick="Logout">Logout</button>
+                    </Authorized>
+                    <NotAuthorized>
+                        <NavLink class="btn btn-sm btn-outline-light" href="login">Login</NavLink>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </span>
         </div>
 
         <article class="content px-4">
@@ -21,3 +34,11 @@
     <a href="." class="reload">Reload</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        Nav.NavigateTo("login", replace: true);
+    }
+}

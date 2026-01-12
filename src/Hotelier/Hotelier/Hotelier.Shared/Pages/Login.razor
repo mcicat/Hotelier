@@ -1,0 +1,80 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@inject IAuthService AuthService
+@inject NavigationManager Nav
+
+<PageTitle>Sign in</PageTitle>
+
+<h1>Sign in</h1>
+
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="alert alert-warning">@error</div>
+}
+
+<EditForm Model="this" OnValidSubmit="SignInAsync">
+    <DataAnnotationsValidator />
+    <div class="mb-3">
+        <label class="form-label" for="username">Username</label>
+        <InputText id="username" class="form-control" @bind-Value="username" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="password">Password</label>
+        <InputText id="password" type="password" class="form-control" @bind-Value="password" />
+    </div>
+    <button type="submit" class="btn btn-primary">Sign in</button>
+</EditForm>
+
+@code {
+    [Required]
+    public string username { get; set; } = "admin";
+
+    [Required]
+    public string password { get; set; } = "password";
+
+    private string? error;
+    private string? returnUrl;
+
+    protected override void OnInitialized()
+    {
+        ResolveReturnUrl();
+    }
+
+    private async Task SignInAsync()
+    {
+        error = null;
+        var success = await AuthService.LoginAsync(username, password);
+        if (!success)
+        {
+            error = "Invalid credentials.";
+            return;
+        }
+
+        var target = string.IsNullOrWhiteSpace(returnUrl) ? "/" : returnUrl;
+        Nav.NavigateTo(target, replace: true);
+    }
+
+    private void ResolveReturnUrl()
+    {
+        var uri = new Uri(Nav.Uri);
+        var query = uri.Query;
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return;
+        }
+
+        const string key = "returnUrl=";
+        var idx = query.IndexOf(key, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0)
+        {
+            return;
+        }
+
+        var value = query[(idx + key.Length)..];
+        value = Uri.UnescapeDataString(value);
+        if (!string.IsNullOrWhiteSpace(value) && !value.StartsWith("login", StringComparison.OrdinalIgnoreCase))
+        {
+            returnUrl = value;
+        }
+    }
+}

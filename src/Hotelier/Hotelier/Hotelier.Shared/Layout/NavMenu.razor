@@ -1,4 +1,6 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
+﻿@inject IAuthService AuthService
+
+<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
         <a class="navbar-brand" href="">Hotelier</a>
     </div>
@@ -31,6 +33,28 @@
                 <span class="bi bi-arrow-left-right-nav-menu" aria-hidden="true"></span> Move traveller
             </NavLink>
         </div>
+
+        <div class="nav-item px-3">
+            <AuthorizeView>
+                <Authorized>
+                    <button class="btn btn-sm btn-outline-light w-100 text-start" @onclick="Logout">
+                        <span class="bi bi-box-arrow-right-nav-menu" aria-hidden="true"></span> Logout
+                    </button>
+                </Authorized>
+                <NotAuthorized>
+                    <NavLink class="nav-link" href="login">
+                        <span class="bi bi-box-arrow-in-right-nav-menu" aria-hidden="true"></span> Login
+                    </NavLink>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
     </nav>
 </div>
+
+@code {
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+    }
+}
 

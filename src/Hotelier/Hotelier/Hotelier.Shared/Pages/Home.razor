@@ -1,5 +1,5 @@
 ﻿@page "/"
-@using Hotelier.Shared.Services
+@attribute [Authorize]
 @inject IFormFactor FormFactor
 @inject IRoomOccupancyService OccupancyService
 

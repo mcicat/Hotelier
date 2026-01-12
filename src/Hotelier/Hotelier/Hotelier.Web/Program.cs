@@ -3,6 +3,7 @@ using Hotelier.Core.Services;
 using Hotelier.Web.Components;
 using Hotelier.Shared.Services;
 using Hotelier.Web.Services;
+using Microsoft.AspNetCore.Components.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +12,10 @@ builder.AddServiceDefaults();
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddAuthorizationCore();
+builder.Services.AddScoped<AuthenticationStateProvider, SimpleAuthenticationStateProvider>();
+builder.Services.AddScoped<IAuthService>(sp => (SimpleAuthenticationStateProvider)sp.GetRequiredService<AuthenticationStateProvider>());
 
 builder.Services.AddSingleton<IRoomOccupancyService, InMemoryRoomOccupancyService>();
 // Add device-specific services used by the Hotelier.Shared project
