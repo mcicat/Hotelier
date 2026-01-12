@@ -19,6 +19,8 @@
     <EnableDefaultCssItems>false</EnableDefaultCssItems>
     <Nullable>enable</Nullable>
 
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    
     <!-- Display name -->
     <ApplicationTitle>Hotelier</ApplicationTitle>
 
