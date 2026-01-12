@@ -1,0 +1,77 @@
+@page "/rooms"
+@inject IRoomOccupancyService OccupancyService
+
+<PageTitle>Rooms</PageTitle>
+
+<h1>Rooms</h1>
+<p class="text-muted">View occupied rooms by date without calling HTTP endpoints.</p>
+
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-sm-4">
+        <label class="form-label" for="datePicker">Arrival date</label>
+        <InputDate @bind-Value="selectedDate" id="datePicker" class="form-control" />
+    </div>
+    <div class="col-sm-3">
+        <button class="btn btn-primary w-100" @onclick="LoadRooms">Refresh</button>
+    </div>
+</div>
+
+@if (rooms.Count == 0)
+{
+    <div class="alert alert-info">No occupied rooms for @selectedDate.ToShortDateString().</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>Room</th>
+                    <th>Group</th>
+                    <th>Arrival</th>
+                    <th>Beds</th>
+                    <th>Travellers</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var room in rooms)
+                {
+                    <tr>
+                        <td class="fw-semibold">@room.RoomCode</td>
+                        <td>@room.GroupId</td>
+                        <td>@room.ArrivalDate.ToShortDateString()</td>
+                        <td>
+                            <span class="badge @(room.IsUnderOccupied ? "text-bg-warning" : "text-bg-secondary")">@room.OccupiedBeds / @room.BedCount</span>
+                        </td>
+                        <td>
+                            @foreach (var traveller in room.Travellers)
+                            {
+                                <span class="badge text-bg-light me-1 mb-1">@traveller.Surname, @traveller.FirstName</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private DateOnly selectedDate = DateOnly.FromDateTime(DateTime.Today);
+    private List<RoomOccupancy> rooms = new();
+
+    protected override void OnInitialized()
+    {
+        LoadRooms();
+    }
+
+    private Task LoadRooms()
+    {
+        rooms = OccupancyService
+            .GetOccupiedRooms(selectedDate)
+            .OrderBy(r => r.RoomCode)
+            .ToList();
+
+        return Task.CompletedTask;
+    }
+}

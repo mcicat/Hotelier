@@ -1,0 +1,198 @@
+@page "/move-traveller"
+@inject IRoomOccupancyService OccupancyService
+
+<PageTitle>Move traveller</PageTitle>
+
+<h1>Move a traveller</h1>
+<p class="text-muted">Update occupancy by moving a traveller between rooms using the in-memory service.</p>
+
+<EditForm Model="form" OnValidSubmit="SubmitMove">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="row g-3">
+        <div class="col-md-3">
+            <label class="form-label" for="fromRoom">From room</label>
+            <InputText id="fromRoom" class="form-control" @bind-Value="form.FromRoomCode" />
+            <ValidationMessage For="() => form.FromRoomCode" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label" for="toRoom">To room</label>
+            <InputText id="toRoom" class="form-control" @bind-Value="form.ToRoomCode" />
+            <ValidationMessage For="() => form.ToRoomCode" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label" for="surname">Surname</label>
+            <InputText id="surname" class="form-control" @bind-Value="form.Surname" />
+            <ValidationMessage For="() => form.Surname" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label" for="firstName">First name</label>
+            <InputText id="firstName" class="form-control" @bind-Value="form.FirstName" />
+            <ValidationMessage For="() => form.FirstName" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label" for="dob">Date of birth</label>
+            <InputDate @bind-Value="form.DateOfBirth" id="dob" class="form-control" />
+            <ValidationMessage For="() => form.DateOfBirth" />
+        </div>
+    </div>
+
+    <div class="mt-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Move traveller</button>
+        <button type="button" class="btn btn-outline-secondary" @onclick="Reset">Reset</button>
+    </div>
+</EditForm>
+
+@if (!string.IsNullOrWhiteSpace(submitError))
+{
+    <div class="alert alert-warning mt-3">@submitError</div>
+}
+
+@if (submitted && result is not null)
+{
+    <div class="alert @(result.Success ? "alert-success" : "alert-danger") mt-3">
+        @if (result.Success)
+        {
+            <span>Traveller moved from room @result.FromRoom?.RoomCode to @result.ToRoom?.RoomCode.</span>
+        }
+        else
+        {
+            <span>@result.Error</span>
+        }
+    </div>
+
+    <div class="row g-3">
+        @if (result.FromRoom is not null)
+        {
+            <div class="col-lg-6">
+                @RoomCard("From room", result.FromRoom)
+            </div>
+        }
+        @if (result.ToRoom is not null)
+        {
+            <div class="col-lg-6">
+                @RoomCard("To room", result.ToRoom)
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private readonly MoveTravellerForm form = new();
+    private MoveTravellerResult? result;
+    private string? submitError;
+    private bool submitted;
+
+    private Task SubmitMove()
+    {
+        submitError = null;
+        result = null;
+        submitted = true;
+
+        if (form.DateOfBirth is null)
+        {
+            submitError = "Date of birth is required.";
+            return Task.CompletedTask;
+        }
+
+        if (!ValidationRules.IsValidRoomCode(form.FromRoomCode) || !ValidationRules.IsValidRoomCode(form.ToRoomCode))
+        {
+            submitError = "Room codes must be 4 numeric digits.";
+            return Task.CompletedTask;
+        }
+
+        var request = new MoveTravellerRequest(
+            form.FromRoomCode.Trim(),
+            form.ToRoomCode.Trim(),
+            form.Surname.Trim(),
+            form.FirstName.Trim(),
+            form.DateOfBirth.Value);
+
+        result = OccupancyService.MoveTraveller(request);
+
+        if (!result.Success)
+        {
+            submitError = result.Error;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void Reset()
+    {
+        form.Reset();
+        result = null;
+        submitError = null;
+        submitted = false;
+    }
+
+    private RenderFragment RoomCard(string title, RoomOccupancy room) => builder =>
+    {
+        var seq = 0;
+        builder.OpenElement(seq++, "div");
+        builder.AddAttribute(seq++, "class", "card shadow-sm h-100");
+
+        builder.OpenElement(seq++, "div");
+        builder.AddAttribute(seq++, "class", "card-header");
+        builder.AddContent(seq++, $"{title} {room.RoomCode}");
+        builder.CloseElement();
+
+        builder.OpenElement(seq++, "div");
+        builder.AddAttribute(seq++, "class", "card-body");
+
+        builder.OpenElement(seq++, "div");
+        builder.AddAttribute(seq++, "class", "text-muted small");
+        builder.AddContent(seq++, $"Group {room.GroupId} • {room.ArrivalDate.ToShortDateString()}");
+        builder.CloseElement();
+
+        builder.OpenElement(seq++, "div");
+        builder.AddAttribute(seq++, "class", "mb-2");
+        builder.OpenElement(seq++, "span");
+        builder.AddAttribute(seq++, "class", room.IsUnderOccupied ? "badge text-bg-warning" : "badge text-bg-secondary");
+        builder.AddContent(seq++, $"{room.OccupiedBeds} / {room.BedCount} beds");
+        builder.CloseElement();
+        builder.CloseElement();
+
+        builder.OpenElement(seq++, "div");
+        builder.AddAttribute(seq++, "class", "d-flex flex-wrap gap-1");
+        foreach (var traveller in room.Travellers)
+        {
+            builder.OpenElement(seq++, "span");
+            builder.AddAttribute(seq++, "class", "badge text-bg-light");
+            builder.AddContent(seq++, $"{traveller.Surname}, {traveller.FirstName}");
+            builder.CloseElement();
+        }
+        builder.CloseElement();
+
+        builder.CloseElement();
+        builder.CloseElement();
+    };
+
+    private class MoveTravellerForm
+    {
+        [Required]
+        public string FromRoomCode { get; set; } = string.Empty;
+
+        [Required]
+        public string ToRoomCode { get; set; } = string.Empty;
+
+        [Required]
+        public string Surname { get; set; } = string.Empty;
+
+        [Required]
+        public string FirstName { get; set; } = string.Empty;
+
+        [Required]
+        public DateOnly? DateOfBirth { get; set; } = DateOnly.FromDateTime(DateTime.Today.AddYears(-18));
+
+        public void Reset()
+        {
+            FromRoomCode = string.Empty;
+            ToRoomCode = string.Empty;
+            Surname = string.Empty;
+            FirstName = string.Empty;
+            DateOfBirth = DateOnly.FromDateTime(DateTime.Today.AddYears(-18));
+        }
+    }
+}

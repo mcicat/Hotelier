@@ -1,0 +1,102 @@
+@page "/groups"
+@inject IRoomOccupancyService OccupancyService
+
+<PageTitle>Groups</PageTitle>
+
+<h1>Travel groups</h1>
+<p class="text-muted">Lookup rooms assigned to a travel group.</p>
+
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-sm-4">
+        <label class="form-label" for="groupId">Group ID</label>
+        <InputText id="groupId" class="form-control" placeholder="e.g. A12345" @bind-Value="groupId" />
+    </div>
+    <div class="col-sm-3">
+        <button class="btn btn-primary w-100" @onclick="SearchGroup">Search</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-warning">@errorMessage</div>
+}
+
+@if (hasSearched)
+{
+    if (groupRooms.Count == 0 && string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-info">No rooms found for group @groupId.</div>
+    }
+    else if (groupRooms.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th>Room</th>
+                        <th>Arrival</th>
+                        <th>Beds</th>
+                        <th>Travellers</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var room in groupRooms)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@room.RoomCode</td>
+                            <td>@room.ArrivalDate.ToShortDateString()</td>
+                            <td>
+                                <span class="badge @(room.IsUnderOccupied ? "text-bg-warning" : "text-bg-secondary")">@room.OccupiedBeds / @room.BedCount</span>
+                            </td>
+                            <td>
+                                @foreach (var traveller in room.Travellers)
+                                {
+                                    <span class="badge text-bg-light me-1 mb-1">@traveller.Surname, @traveller.FirstName</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private string? groupId;
+    private readonly List<RoomOccupancy> groupRooms = new();
+    private string? errorMessage;
+    private bool hasSearched;
+
+    private Task SearchGroup()
+    {
+        errorMessage = null;
+        groupRooms.Clear();
+        hasSearched = true;
+
+        var value = groupId?.Trim();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            errorMessage = "Enter a group ID.";
+            return Task.CompletedTask;
+        }
+
+        if (!ValidationRules.IsValidGroupId(value))
+        {
+            errorMessage = "Group IDs must be 6 characters, not start with 0 and contain up to 2 letters.";
+            return Task.CompletedTask;
+        }
+
+        groupId = value;
+        groupRooms.AddRange(OccupancyService
+            .GetRoomsByGroup(groupId)
+            .OrderBy(r => r.RoomCode));
+
+        if (groupRooms.Count == 0)
+        {
+            errorMessage = $"No rooms found for group {groupId}.";
+        }
+
+        return Task.CompletedTask;
+    }
+}

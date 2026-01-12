@@ -1,14 +1,115 @@
 ﻿@page "/"
 @using Hotelier.Shared.Services
 @inject IFormFactor FormFactor
+@inject IRoomOccupancyService OccupancyService
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Hotel overview</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>Hotel overview</h1>
 
-Welcome to your new app running on <em>@factor</em> using <em>@platform</em>.
+<p class="lead">Running on <strong>@FormFactor.GetFormFactor()</strong> using <strong>@FormFactor.GetPlatform()</strong>.</p>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-3 col-md-4 col-sm-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-uppercase text-muted small">Rooms today (@today.ToShortDateString())</div>
+                <div class="display-6">@todaysRooms.Count</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-4 col-sm-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-uppercase text-muted small">Beds occupied</div>
+                <div class="display-6">@occupiedBeds</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-4 col-sm-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="text-uppercase text-muted small">Beds available</div>
+                <div class="display-6">@availableBeds</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (todaysRooms.Count == 0)
+{
+    <p>No occupied rooms for @today.ToShortDateString().</p>
+}
+else
+{
+    <div class="card shadow-sm mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <div>Arrivals for @today.ToShortDateString()</div>
+            <NavLink class="btn btn-sm btn-outline-primary" href="rooms">View all rooms</NavLink>
+        </div>
+        <div class="list-group list-group-flush">
+            @foreach (var room in todaysRooms)
+            {
+                <div class="list-group-item d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="fw-semibold">Room @room.RoomCode</div>
+                        <div class="text-muted small">Group @room.GroupId • Beds @room.OccupiedBeds/@room.BedCount</div>
+                        <div class="small mt-1">
+                            @foreach (var traveller in room.Travellers)
+                            {
+                                <span class="badge text-bg-light me-1 mb-1">@traveller.Surname, @traveller.FirstName</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="text-end">
+                        <div class="badge @(room.IsUnderOccupied ? "text-bg-warning" : "text-bg-secondary")">
+                            @(room.IsUnderOccupied ? $"{room.AvailableBeds} beds free" : "Full")
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="card-title">Find rooms</h5>
+                <p class="card-text">Search by room code or date to see occupancy details.</p>
+                <NavLink class="btn btn-primary" href="rooms">Open rooms</NavLink>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="card-title">Manage travel groups</h5>
+                <p class="card-text">Lookup rooms assigned to a travel group and move travellers between rooms.</p>
+                <div class="d-flex gap-2">
+                    <NavLink class="btn btn-outline-primary" href="groups">Search groups</NavLink>
+                    <NavLink class="btn btn-outline-secondary" href="move-traveller">Move traveller</NavLink>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 @code {
-    private string factor => FormFactor.GetFormFactor();
-    private string platform => FormFactor.GetPlatform();
+    private readonly DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+    private List<RoomOccupancy> todaysRooms = new();
+    private int occupiedBeds;
+    private int availableBeds;
+
+    protected override void OnInitialized()
+    {
+        todaysRooms = OccupancyService
+            .GetOccupiedRooms(today)
+            .OrderBy(r => r.RoomCode)
+            .ToList();
+
+        occupiedBeds = todaysRooms.Sum(r => r.OccupiedBeds);
+        availableBeds = todaysRooms.Sum(r => r.AvailableBeds);
+    }
 }
