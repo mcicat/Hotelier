@@ -1,5 +1,6 @@
 using Hotelier.Core.Contracts;
 using Hotelier.Core.Models;
+using Hotelier.Core.Utils;
 
 namespace Hotelier.Core.Services;
 
@@ -16,8 +17,8 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
 
     public IEnumerable<RoomOccupancy> GetOccupiedRooms(DateOnly date) => _rooms.Values
                                                                                .Select(ToRoomOccupancy)
-                                                                               .Where(occupancy => occupancy is not null && occupancy.ArrivalDate == date)
-                                                                               .Select(occupancy => occupancy!);
+                                                                               .Where(occupancy => occupancy.HasValue && occupancy.Value.ArrivalDate == date)
+                                                                               .Select(occupancy => occupancy.Value);
 
     public IEnumerable<RoomOccupancy> GetRoomsByGroup(string groupId)
     {
@@ -29,42 +30,42 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
         return _rooms.Values
             .Where(room => string.Equals(room.GroupId, groupId, StringComparison.OrdinalIgnoreCase))
             .Select(ToRoomOccupancy)
-            .Where(occupancy => occupancy is not null)
-            .Select(occupancy => occupancy!);
+            .Where(occupancy => occupancy.HasValue)
+            .Select(occupancy => occupancy.Value);
     }
 
-    public RoomOccupancy? GetRoom(string roomCode)
+    public Option<RoomOccupancy> GetRoom(string roomCode)
     {
         if (!ValidationRules.IsValidRoomCode(roomCode))
         {
-            return null;
+            return Option.None<RoomOccupancy>();
         }
 
         return _rooms.TryGetValue(roomCode, out var room)
             ? ToRoomOccupancy(room)
-            : null;
+            : Option.None<RoomOccupancy>();
     }
 
     public MoveTravellerResult MoveTraveller(MoveTravellerRequest request)
     {
         if (request is null)
         {
-            return new MoveTravellerResult(false, "Move request was empty.", null, null);
+            return new MoveTravellerResult(false, "Move request was empty.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
         if (!ValidationRules.IsValidRoomCode(request.FromRoomCode) || !ValidationRules.IsValidRoomCode(request.ToRoomCode))
         {
-            return new MoveTravellerResult(false, "Room codes must be 4 digits and numeric only.", null, null);
+            return new MoveTravellerResult(false, "Room codes must be 4 digits and numeric only.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
         if (!_rooms.TryGetValue(request.FromRoomCode, out var fromRoom))
         {
-            return new MoveTravellerResult(false, $"Room {request.FromRoomCode} was not found.", null, null);
+            return new MoveTravellerResult(false, $"Room {request.FromRoomCode} was not found.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
         if (!_rooms.TryGetValue(request.ToRoomCode, out var toRoom))
         {
-            return new MoveTravellerResult(false, $"Room {request.ToRoomCode} was not found.", null, null);
+            return new MoveTravellerResult(false, $"Room {request.ToRoomCode} was not found.", ToRoomOccupancy(fromRoom), Option.None<RoomOccupancy>());
         }
 
         var traveller = fromRoom.Occupants.FirstOrDefault(t =>
@@ -99,19 +100,19 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
         return new MoveTravellerResult(true, null, ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
     }
 
-    private RoomOccupancy? ToRoomOccupancy(RoomState state)
+    private Option<RoomOccupancy> ToRoomOccupancy(RoomState state)
     {
         if (state.GroupId is null || state.Occupants.Count == 0)
         {
-            return null;
+            return Option.None<RoomOccupancy>();
         }
 
         if (!_groups.TryGetValue(state.GroupId, out var group))
         {
-            return null;
+            return Option.None<RoomOccupancy>();
         }
 
-        return new RoomOccupancy(state.RoomCode, state.BedCount, group.GroupId, group.ArrivalDate, state.Occupants.ToList());
+        return Option<RoomOccupancy>.Some(new RoomOccupancy(state.RoomCode, state.BedCount, group.GroupId, group.ArrivalDate, state.Occupants.ToList()));
     }
 
     private Dictionary<string, TravelGroup> SeedGroups()

@@ -55,7 +55,7 @@
     <div class="alert @(result.Success ? "alert-success" : "alert-danger") mt-3">
         @if (result.Success)
         {
-            <span>Traveller moved from room @result.FromRoom?.RoomCode to @result.ToRoom?.RoomCode.</span>
+            <span>Traveller moved from room @result.FromRoom.Match(s => s.RoomCode, () => "n/a") to @result.ToRoom.Match(s => s.RoomCode, () => "n/a").</span>
         }
         else
         {
@@ -64,16 +64,16 @@
     </div>
 
     <div class="row g-3">
-        @if (result.FromRoom is not null)
+        @if (result.FromRoom.HasValue)
         {
             <div class="col-lg-6">
-                @RoomCard("From room", result.FromRoom)
+                @RoomCard("From room", result.FromRoom.Value)
             </div>
         }
-        @if (result.ToRoom is not null)
+        @if (result.ToRoom.HasValue)
         {
             <div class="col-lg-6">
-                @RoomCard("To room", result.ToRoom)
+                @RoomCard("To room", result.ToRoom.Value)
             </div>
         }
     </div>
