@@ -1,6 +1,6 @@
 <Solution>
   <Project Path="Hotelier.AppHost/Hotelier.AppHost.csproj" />
-  <Project Path="Hotelier.Core/Hotelier.Core.csproj" Id="ea76d09f-f1d8-416e-a3f2-6699b8e477ed" />
+  <Project Path="Hotelier/Hotelier.Core/Hotelier.Core.csproj" Id="ea76d09f-f1d8-416e-a3f2-6699b8e477ed" />
   <Project Path="Hotelier.ServiceDefaults/Hotelier.ServiceDefaults.csproj" />
   <Project Path="Hotelier.Tests/Hotelier.Tests.csproj" Id="0e625c02-d7db-448f-a4f3-96c7d472a9db" />
   <Project Path="Hotelier/Hotelier.Shared/Hotelier.Shared.csproj" />
