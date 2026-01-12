@@ -1,0 +1,200 @@
+using Hotelier.Core.Contracts;
+using Hotelier.Core.Models;
+
+namespace Hotelier.Core.Services;
+
+public class InMemoryRoomOccupancyService : IRoomOccupancyService
+{
+    private readonly Dictionary<string, TravelGroup> _groups;
+    private readonly Dictionary<string, RoomState> _rooms;
+
+    public InMemoryRoomOccupancyService()
+    {
+        _groups = SeedGroups();
+        _rooms = SeedRooms();
+    }
+
+    public IEnumerable<RoomOccupancy> GetOccupiedRooms(DateOnly date) => _rooms.Values
+                                                                               .Select(ToRoomOccupancy)
+                                                                               .Where(occupancy => occupancy is not null && occupancy.ArrivalDate == date)
+                                                                               .Select(occupancy => occupancy!);
+
+    public IEnumerable<RoomOccupancy> GetRoomsByGroup(string groupId)
+    {
+        if (!ValidationRules.IsValidGroupId(groupId))
+        {
+            return Enumerable.Empty<RoomOccupancy>();
+        }
+
+        return _rooms.Values
+            .Where(room => string.Equals(room.GroupId, groupId, StringComparison.OrdinalIgnoreCase))
+            .Select(ToRoomOccupancy)
+            .Where(occupancy => occupancy is not null)
+            .Select(occupancy => occupancy!);
+    }
+
+    public RoomOccupancy? GetRoom(string roomCode)
+    {
+        if (!ValidationRules.IsValidRoomCode(roomCode))
+        {
+            return null;
+        }
+
+        return _rooms.TryGetValue(roomCode, out var room)
+            ? ToRoomOccupancy(room)
+            : null;
+    }
+
+    public MoveTravellerResult MoveTraveller(MoveTravellerRequest request)
+    {
+        if (request is null)
+        {
+            return new MoveTravellerResult(false, "Move request was empty.", null, null);
+        }
+
+        if (!ValidationRules.IsValidRoomCode(request.FromRoomCode) || !ValidationRules.IsValidRoomCode(request.ToRoomCode))
+        {
+            return new MoveTravellerResult(false, "Room codes must be 4 digits and numeric only.", null, null);
+        }
+
+        if (!_rooms.TryGetValue(request.FromRoomCode, out var fromRoom))
+        {
+            return new MoveTravellerResult(false, $"Room {request.FromRoomCode} was not found.", null, null);
+        }
+
+        if (!_rooms.TryGetValue(request.ToRoomCode, out var toRoom))
+        {
+            return new MoveTravellerResult(false, $"Room {request.ToRoomCode} was not found.", null, null);
+        }
+
+        var traveller = fromRoom.Occupants.FirstOrDefault(t =>
+            string.Equals(t.Surname, request.Surname, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(t.FirstName, request.FirstName, StringComparison.OrdinalIgnoreCase)
+            && t.DateOfBirth == request.DateOfBirth);
+
+        if (traveller is null)
+        {
+            return new MoveTravellerResult(false, "Traveller was not found in the source room.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
+        }
+
+        if (toRoom.Occupants.Count >= toRoom.BedCount)
+        {
+            return new MoveTravellerResult(false, "Destination room has no remaining beds.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
+        }
+
+        if (toRoom.GroupId is not null && !string.Equals(toRoom.GroupId, traveller.GroupId, StringComparison.OrdinalIgnoreCase))
+        {
+            return new MoveTravellerResult(false, "Destination room is reserved for another travel group.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
+        }
+
+        fromRoom.Occupants.Remove(traveller);
+        if (!fromRoom.Occupants.Any())
+        {
+            fromRoom.ClearGroup();
+        }
+
+        toRoom.AssignGroup(traveller.GroupId);
+        toRoom.Occupants.Add(traveller);
+
+        return new MoveTravellerResult(true, null, ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
+    }
+
+    private RoomOccupancy? ToRoomOccupancy(RoomState state)
+    {
+        if (state.GroupId is null || state.Occupants.Count == 0)
+        {
+            return null;
+        }
+
+        if (!_groups.TryGetValue(state.GroupId, out var group))
+        {
+            return null;
+        }
+
+        return new RoomOccupancy(state.RoomCode, state.BedCount, group.GroupId, group.ArrivalDate, state.Occupants.ToList());
+    }
+
+    private Dictionary<string, TravelGroup> SeedGroups()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var tomorrow = today.AddDays(1);
+
+        var alpineAdventurers = new TravelGroup("A12345", today, new List<Traveller>
+        {
+            new("Miller", "Anna", new DateOnly(1990, 5, 12), "A12345"),
+            new("Miller", "Jon", new DateOnly(2012, 3, 1), "A12345")
+        });
+
+        var cityBreakers = new TravelGroup("C1D234", today, new List<Traveller>
+        {
+            new("Turner", "Maya", new DateOnly(1986, 11, 23), "C1D234"),
+            new("Turner", "Leo", new DateOnly(1984, 4, 6), "C1D234"),
+            new("Turner", "Noah", new DateOnly(2015, 7, 18), "C1D234")
+        });
+
+        var weekendFriends = new TravelGroup("B98765", tomorrow, new List<Traveller>
+        {
+            new("Khan", "Aisha", new DateOnly(1992, 9, 3), "B98765"),
+            new("Nguyen", "Tuan", new DateOnly(1991, 2, 14), "B98765")
+        });
+
+        return new Dictionary<string, TravelGroup>(StringComparer.OrdinalIgnoreCase)
+        {
+            { alpineAdventurers.GroupId, alpineAdventurers },
+            { cityBreakers.GroupId, cityBreakers },
+            { weekendFriends.GroupId, weekendFriends }
+        };
+    }
+
+    private Dictionary<string, RoomState> SeedRooms()
+    {
+        var rooms = new Dictionary<string, RoomState>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "0101", new RoomState("0101", 2, "A12345") },
+            { "0102", new RoomState("0102", 3, "C1D234") },
+            { "0201", new RoomState("0201", 2, "B98765") },
+            { "0202", new RoomState("0202", 1, null) }
+        };
+
+        AssignGroupTravellers(rooms["0101"], _groups["A12345"], 2);
+        AssignGroupTravellers(rooms["0102"], _groups["C1D234"], 3);
+        AssignGroupTravellers(rooms["0201"], _groups["B98765"], 2);
+
+        return rooms;
+    }
+
+    private void AssignGroupTravellers(RoomState room, TravelGroup group, int count)
+    {
+        foreach (var traveller in group.Travellers.Take(Math.Min(count, room.BedCount)))
+        {
+            room.AssignGroup(group.GroupId);
+            room.Occupants.Add(traveller);
+        }
+    }
+
+    private class RoomState
+    {
+        public RoomState(string roomCode, int bedCount, string? groupId)
+        {
+            RoomCode = roomCode;
+            BedCount = bedCount;
+            GroupId = groupId;
+            Occupants = new List<Traveller>();
+        }
+
+        public string RoomCode { get; }
+        public int BedCount { get; }
+        public string? GroupId { get; private set; }
+        public List<Traveller> Occupants { get; }
+
+        public void AssignGroup(string groupId)
+        {
+            GroupId = groupId;
+        }
+
+        public void ClearGroup()
+        {
+            GroupId = null;
+        }
+    }
+}
