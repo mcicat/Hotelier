@@ -1,7 +1,7 @@
 @page "/move-traveller"
 @attribute [Authorize]
 @inject IRoomOccupancyService OccupancyService
-
+@inject IRoomCodeValidationRuleService RoomCodeValidationRuleService
 <PageTitle>Move traveller</PageTitle>
 
 <h1>Move a traveller</h1>
@@ -97,7 +97,7 @@
             return Task.CompletedTask;
         }
 
-        if (!ValidationRules.IsValidRoomCode(form.FromRoomCode) || !ValidationRules.IsValidRoomCode(form.ToRoomCode))
+        if (!RoomCodeValidationRuleService.IsValidRoomCode(form.FromRoomCode) || !RoomCodeValidationRuleService.IsValidRoomCode(form.ToRoomCode))
         {
             submitError = "Room codes must be 4 numeric digits.";
             return Task.CompletedTask;

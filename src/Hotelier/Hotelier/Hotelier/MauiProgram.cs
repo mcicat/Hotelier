@@ -3,6 +3,7 @@ using Hotelier.Shared.Services;
 using Hotelier.Services;
 using Hotelier.Core.Services;
 using Microsoft.AspNetCore.Components.Authorization;
+using Hotelier.Shared.Extensions;
 
 namespace Hotelier;
 
@@ -21,6 +22,7 @@ public static class MauiProgram
         // Add device-specific services used by the Hotelier.Shared project
         builder.Services.AddSingleton<IFormFactor, FormFactor>();
         builder.Services.AddSingleton<IRoomOccupancyService, InMemoryRoomOccupancyService>();
+        builder.Services.AddDefaultValidationRules();
 
         builder.Services.AddAuthorizationCore();
         builder.Services.AddScoped<AuthenticationStateProvider, SimpleAuthenticationStateProvider>();

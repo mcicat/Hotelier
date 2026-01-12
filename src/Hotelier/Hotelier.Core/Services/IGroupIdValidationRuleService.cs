@@ -1,18 +1,13 @@
 namespace Hotelier.Core.Services;
 
-public static class ValidationRules
+public interface IGroupIdValidationRuleService
 {
-    public static bool IsValidRoomCode(string roomCode)
-    {
-        if (string.IsNullOrWhiteSpace(roomCode))
-        {
-            return false;
-        }
+    public bool IsValidGroupId(string groupId);
+}
 
-        return roomCode.Length == 4 && roomCode.All(char.IsDigit);
-    }
-
-    public static bool IsValidGroupId(string groupId)
+public class TwoLetterMaxGroupIdValidationRuleService : IGroupIdValidationRuleService
+{
+    public bool IsValidGroupId(string groupId)
     {
         if (string.IsNullOrWhiteSpace(groupId) || groupId.Length != 6)
         {

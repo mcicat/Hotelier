@@ -1,7 +1,16 @@
 ﻿using Hotelier.Core.Contracts;
 using Hotelier.Core.Services;
 
-namespace Hotelier.Tests;
+namespace Hotelier.Tests.Core.Services;
+
+public sealed class InMemoryRoomOccupancyServiceTests : IRoomOccupancyServiceTests
+{
+    protected override IRoomOccupancyService CreateService() => new InMemoryRoomOccupancyService(new()
+    {
+        GroupIdValidationRuleService = new GroupIdDummyValidationService(),
+        RoomCodeValidationRuleService = new RoomCodeDummyValidationService()
+    });
+}
 
 public abstract class IRoomOccupancyServiceTests
 {

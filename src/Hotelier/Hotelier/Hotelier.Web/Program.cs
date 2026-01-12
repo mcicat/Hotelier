@@ -1,4 +1,4 @@
-using Hotelier.Core.Contracts;
+using Hotelier.Shared.Extensions;
 using Hotelier.Core.Services;
 using Hotelier.Web.Components;
 using Hotelier.Shared.Services;
@@ -20,6 +20,7 @@ builder.Services.AddScoped<IAuthService>(sp => (SimpleAuthenticationStateProvide
 builder.Services.AddSingleton<IRoomOccupancyService, InMemoryRoomOccupancyService>();
 // Add device-specific services used by the Hotelier.Shared project
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
+builder.Services.AddDefaultValidationRules();
 
 var app = builder.Build();
 

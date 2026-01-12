@@ -1,6 +1,7 @@
 @page "/groups"
 @attribute [Authorize]
 @inject IRoomOccupancyService OccupancyService
+@inject IGroupIdValidationRuleService GroupIdValidationRuleService
 
 <PageTitle>Groups</PageTitle>
 
@@ -82,7 +83,7 @@
             return Task.CompletedTask;
         }
 
-        if (!ValidationRules.IsValidGroupId(value))
+        if (!GroupIdValidationRuleService.IsValidGroupId(value))
         {
             errorMessage = "Group IDs must be 6 characters, not start with 0 and contain up to 2 letters.";
             return Task.CompletedTask;

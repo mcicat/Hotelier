@@ -8,11 +8,13 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
 {
     private readonly Dictionary<string, TravelGroup> _groups;
     private readonly Dictionary<string, RoomState> _rooms;
+    private readonly ValidationRulesCollection _validationRulesCollection;
 
-    public InMemoryRoomOccupancyService()
+    public InMemoryRoomOccupancyService(ValidationRulesCollection validationRulesCollection)
     {
         _groups = SeedGroups();
         _rooms = SeedRooms();
+        _validationRulesCollection = validationRulesCollection;
     }
 
     public IEnumerable<RoomOccupancy> GetOccupiedRooms(DateOnly date) => _rooms.Values
@@ -22,7 +24,7 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
 
     public IEnumerable<RoomOccupancy> GetRoomsByGroup(string groupId)
     {
-        if (!ValidationRules.IsValidGroupId(groupId))
+        if (!_validationRulesCollection.GroupIdValidationRuleService.IsValidGroupId(groupId))
         {
             return Enumerable.Empty<RoomOccupancy>();
         }
@@ -36,7 +38,7 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
 
     public Option<RoomOccupancy> GetRoom(string roomCode)
     {
-        if (!ValidationRules.IsValidRoomCode(roomCode))
+        if (!_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(roomCode))
         {
             return Option.None<RoomOccupancy>();
         }
@@ -53,7 +55,7 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
             return new MoveTravellerResult(false, "Move request was empty.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
-        if (!ValidationRules.IsValidRoomCode(request.FromRoomCode) || !ValidationRules.IsValidRoomCode(request.ToRoomCode))
+        if (!_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(request.FromRoomCode) || !_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(request.ToRoomCode))
         {
             return new MoveTravellerResult(false, "Room codes must be 4 digits and numeric only.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
