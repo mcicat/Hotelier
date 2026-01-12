@@ -7,6 +7,9 @@ using Microsoft.AspNetCore.Components.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Logging.AddConsole();
+builder.Logging.AddDebug();
+
 builder.AddServiceDefaults();
 
 // Add services to the container.

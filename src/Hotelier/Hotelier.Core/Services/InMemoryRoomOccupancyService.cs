@@ -1,6 +1,7 @@
 using Hotelier.Core.Contracts;
 using Hotelier.Core.Models;
 using Hotelier.Core.Utils;
+using Microsoft.Extensions.Logging;
 
 namespace Hotelier.Core.Services;
 
@@ -8,65 +9,98 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
 {
     private readonly Dictionary<string, TravelGroup> _groups;
     private readonly Dictionary<string, RoomState> _rooms;
+    private readonly ILogger<InMemoryRoomOccupancyService> _logger;
     private readonly ValidationRulesCollection _validationRulesCollection;
 
-    public InMemoryRoomOccupancyService(ValidationRulesCollection validationRulesCollection)
+    public InMemoryRoomOccupancyService(ILogger<InMemoryRoomOccupancyService> logger, ValidationRulesCollection validationRulesCollection)
     {
+        _logger = logger;
+        _validationRulesCollection = validationRulesCollection;
+
         _groups = SeedGroups();
         _rooms = SeedRooms();
-        _validationRulesCollection = validationRulesCollection;
+        _logger.LogInformation("InMemoryRoomOccupancyService initialized with {RoomCount} rooms and {GroupCount} groups.", _rooms.Count, _groups.Count);
     }
 
-    public IEnumerable<RoomOccupancy> GetOccupiedRooms(DateOnly date) => _rooms.Values
-                                                                               .Select(ToRoomOccupancy)
-                                                                               .Where(occupancy => occupancy.HasValue && occupancy.Value.ArrivalDate == date)
-                                                                               .Select(occupancy => occupancy.Value);
+    public IEnumerable<RoomOccupancy> GetOccupiedRooms(DateOnly date)
+    {
+        var result = _rooms.Values
+            .Select(ToRoomOccupancy)
+            .Where(occupancy => occupancy.HasValue && occupancy.Value.ArrivalDate == date)
+            .Select(occupancy => occupancy.Value);
+
+        _logger.LogInformation("Retrieved {Count} occupied rooms for {Date}.", result.Count(), date);
+        return result;
+    }
 
     public IEnumerable<RoomOccupancy> GetRoomsByGroup(string groupId)
     {
         if (!_validationRulesCollection.GroupIdValidationRuleService.IsValidGroupId(groupId))
         {
+            _logger.LogWarning("GetRoomsByGroup called with invalid group id: {GroupId}.", groupId);
             return Enumerable.Empty<RoomOccupancy>();
         }
 
-        return _rooms.Values
+        var result = _rooms.Values
             .Where(room => string.Equals(room.GroupId, groupId, StringComparison.OrdinalIgnoreCase))
             .Select(ToRoomOccupancy)
             .Where(occupancy => occupancy.HasValue)
-            .Select(occupancy => occupancy.Value);
+            .Select(occupancy => occupancy.Value)
+            .ToList();
+
+        _logger.LogInformation("Retrieved {Count} rooms for group {GroupId}.", result.Count, groupId);
+        return result;
     }
 
     public Option<RoomOccupancy> GetRoom(string roomCode)
     {
         if (!_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(roomCode))
         {
+            _logger.LogWarning("GetRoom called with invalid room code: {RoomCode}.", roomCode);
             return Option.None<RoomOccupancy>();
         }
 
-        return _rooms.TryGetValue(roomCode, out var room)
-            ? ToRoomOccupancy(room)
+        var room = _rooms.TryGetValue(roomCode, out var state)
+            ? ToRoomOccupancy(state)
             : Option.None<RoomOccupancy>();
+
+        if (room.HasValue)
+        {
+            _logger.LogInformation("Room {RoomCode} retrieved successfully.", roomCode);
+        }
+        else
+        {
+            _logger.LogWarning("Room {RoomCode} not found.", roomCode);
+        }
+
+        return room;
     }
 
     public MoveTravellerResult MoveTraveller(MoveTravellerRequest request)
     {
         if (request is null)
         {
+            _logger.LogWarning("MoveTraveller called with null request.");
             return new MoveTravellerResult(false, "Move request was empty.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
+        _logger.LogInformation("Attempting to move traveller {Surname}, {FirstName} from {FromRoom} to {ToRoom}.", request.Surname, request.FirstName, request.FromRoomCode, request.ToRoomCode);
+
         if (!_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(request.FromRoomCode) || !_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(request.ToRoomCode))
         {
+            _logger.LogWarning("MoveTraveller failed due to invalid room codes: {FromRoom} or {ToRoom}.", request.FromRoomCode, request.ToRoomCode);
             return new MoveTravellerResult(false, "Room codes must be 4 digits and numeric only.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
         if (!_rooms.TryGetValue(request.FromRoomCode, out var fromRoom))
         {
+            _logger.LogWarning("MoveTraveller failed: source room {FromRoom} not found.", request.FromRoomCode);
             return new MoveTravellerResult(false, $"Room {request.FromRoomCode} was not found.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
         if (!_rooms.TryGetValue(request.ToRoomCode, out var toRoom))
         {
+            _logger.LogWarning("MoveTraveller failed: destination room {ToRoom} not found.", request.ToRoomCode);
             return new MoveTravellerResult(false, $"Room {request.ToRoomCode} was not found.", ToRoomOccupancy(fromRoom), Option.None<RoomOccupancy>());
         }
 
@@ -77,16 +111,19 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
 
         if (traveller is null)
         {
+            _logger.LogWarning("MoveTraveller failed: traveller not found in room {FromRoom}.", request.FromRoomCode);
             return new MoveTravellerResult(false, "Traveller was not found in the source room.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
         }
 
         if (toRoom.Occupants.Count >= toRoom.BedCount)
         {
+            _logger.LogWarning("MoveTraveller failed: destination room {ToRoom} full.", request.ToRoomCode);
             return new MoveTravellerResult(false, "Destination room has no remaining beds.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
         }
 
         if (toRoom.GroupId is not null && !string.Equals(toRoom.GroupId, traveller.GroupId, StringComparison.OrdinalIgnoreCase))
         {
+            _logger.LogWarning("MoveTraveller failed: destination room {ToRoom} reserved for another group {GroupId}.", request.ToRoomCode, toRoom.GroupId);
             return new MoveTravellerResult(false, "Destination room is reserved for another travel group.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
         }
 
@@ -98,6 +135,8 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
 
         toRoom.AssignGroup(traveller.GroupId);
         toRoom.Occupants.Add(traveller);
+
+        _logger.LogInformation("Traveller {Surname}, {FirstName} moved from {FromRoom} to {ToRoom}.", traveller.Surname, traveller.FirstName, request.FromRoomCode, request.ToRoomCode);
 
         return new MoveTravellerResult(true, null, ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
     }

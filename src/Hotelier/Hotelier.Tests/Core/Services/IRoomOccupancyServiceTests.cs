@@ -1,11 +1,13 @@
 ﻿using Hotelier.Core.Contracts;
 using Hotelier.Core.Services;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Hotelier.Tests.Core.Services;
 
 public sealed class InMemoryRoomOccupancyServiceTests : IRoomOccupancyServiceTests
 {
-    protected override IRoomOccupancyService CreateService() => new InMemoryRoomOccupancyService(new()
+    protected override IRoomOccupancyService CreateService() => new InMemoryRoomOccupancyService(NullLogger<InMemoryRoomOccupancyService>.Instance, new()
     {
         GroupIdValidationRuleService = new GroupIdDummyValidationService(),
         RoomCodeValidationRuleService = new RoomCodeDummyValidationService()
