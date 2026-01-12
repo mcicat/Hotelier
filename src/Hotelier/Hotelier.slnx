@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Hotelier.AppHost/Hotelier.AppHost.csproj" />
+  <Project Path="Hotelier.ServiceDefaults/Hotelier.ServiceDefaults.csproj" />
+  <Project Path="Hotelier/Hotelier.Shared/Hotelier.Shared.csproj" />
+  <Project Path="Hotelier/Hotelier.Web/Hotelier.Web.csproj" />
+  <Project Path="Hotelier/Hotelier/Hotelier.csproj" />
+</Solution>
