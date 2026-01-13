@@ -5,21 +5,50 @@
 <PageTitle>Rooms</PageTitle>
 
 <h1>Rooms</h1>
-<p class="text-muted">View occupied rooms by date without calling HTTP endpoints.</p>
+<p class="text-muted">View rooms, availability, and add new rooms.</p>
 
-<div class="row g-2 align-items-end mb-3">
-    <div class="col-sm-4">
-        <label class="form-label" for="datePicker">Arrival date</label>
-        <InputDate @bind-Value="selectedDate" id="datePicker" class="form-control" />
-    </div>
-    <div class="col-sm-3">
-        <button class="btn btn-primary w-100" @onclick="LoadRooms">Refresh</button>
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="card-title">Add room</h5>
+                <EditForm Model="newRoom" OnValidSubmit="SubmitRoom">
+                    <DataAnnotationsValidator />
+                    <div class="row g-3">
+                        <div class="col-sm-4">
+                            <label class="form-label" for="roomCode">Room code</label>
+                            <InputText id="roomCode" class="form-control" @bind-Value="newRoom.RoomCode" />
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label" for="bedCount">Beds</label>
+                            <InputNumber id="bedCount" class="form-control" @bind-Value="newRoom.BedCount" />
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label" for="groupAssign">Assign to group (optional)</label>
+                            <InputText id="groupAssign" class="form-control" @bind-Value="newRoom.GroupId" />
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(addRoomError))
+                    {
+                        <div class="alert alert-warning mt-2">@addRoomError</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(addRoomSuccess))
+                    {
+                        <div class="alert alert-success mt-2">@addRoomSuccess</div>
+                    }
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-primary">Save room</button>
+                        <button type="button" class="btn btn-outline-secondary ms-2" @onclick="LoadRooms">Refresh list</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
     </div>
 </div>
 
 @if (rooms.Count == 0)
 {
-    <div class="alert alert-info">No occupied rooms for @selectedDate.ToShortDateString().</div>
+    <div class="alert alert-info">No rooms found.</div>
 }
 else
 {
@@ -39,15 +68,22 @@ else
                 {
                     <tr>
                         <td class="fw-semibold">@room.RoomCode</td>
-                        <td>@room.GroupId</td>
-                        <td>@room.ArrivalDate.ToShortDateString()</td>
+                        <td>@(string.IsNullOrWhiteSpace(room.GroupId) ? "-" : room.GroupId)</td>
+                        <td>@(room.ArrivalDate?.ToShortDateString() ?? "-")</td>
                         <td>
                             <span class="badge @(room.IsUnderOccupied ? "text-bg-warning" : "text-bg-secondary")">@room.OccupiedBeds / @room.BedCount</span>
                         </td>
                         <td>
-                            @foreach (var traveller in room.Travellers)
+                            @if (room.Travellers.Count == 0)
                             {
-                                <span class="badge text-bg-light me-1 mb-1">@traveller.Surname, @traveller.FirstName</span>
+                                <span class="badge text-bg-light">Empty</span>
+                            }
+                            else
+                            {
+                                @foreach (var traveller in room.Travellers)
+                                {
+                                    <span class="badge text-bg-light me-1 mb-1">@traveller.Surname, @traveller.FirstName</span>
+                                }
                             }
                         </td>
                     </tr>
@@ -58,8 +94,10 @@ else
 }
 
 @code {
-    private DateOnly selectedDate = DateOnly.FromDateTime(DateTime.Today);
-    private List<RoomOccupancy> rooms = new();
+    private List<RoomView> rooms = new();
+    private readonly NewRoomModel newRoom = new();
+    private string? addRoomError;
+    private string? addRoomSuccess;
 
     protected override void OnInitialized()
     {
@@ -69,10 +107,53 @@ else
     private Task LoadRooms()
     {
         rooms = OccupancyService
-            .GetOccupiedRooms(selectedDate)
+            .GetAllRooms()
             .OrderBy(r => r.RoomCode)
             .ToList();
 
         return Task.CompletedTask;
+    }
+
+    private Task SubmitRoom()
+    {
+        addRoomError = null;
+        addRoomSuccess = null;
+
+        var roomCodeValue = newRoom.RoomCode?.Trim();
+        if (string.IsNullOrWhiteSpace(roomCodeValue))
+        {
+            addRoomError = "Room code is required.";
+            return Task.CompletedTask;
+        }
+
+        var result = OccupancyService.AddRoom(new AddRoomRequest(roomCodeValue, newRoom.BedCount, string.IsNullOrWhiteSpace(newRoom.GroupId) ? null : newRoom.GroupId!.Trim()));
+        if (!result.Success)
+        {
+            addRoomError = result.Error ?? "Unable to add room.";
+            return Task.CompletedTask;
+        }
+
+        addRoomSuccess = $"Room {roomCodeValue} added.";
+        newRoom.Reset();
+        LoadRooms();
+        return Task.CompletedTask;
+    }
+
+    private class NewRoomModel
+    {
+        [Required]
+        public string RoomCode { get; set; } = string.Empty;
+
+        [Range(1, 20)]
+        public int BedCount { get; set; } = 1;
+
+        public string? GroupId { get; set; }
+
+        public void Reset()
+        {
+            RoomCode = string.Empty;
+            BedCount = 1;
+            GroupId = null;
+        }
     }
 }

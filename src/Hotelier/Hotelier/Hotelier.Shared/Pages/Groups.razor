@@ -2,11 +2,143 @@
 @attribute [Authorize]
 @inject IRoomOccupancyService OccupancyService
 @inject IGroupIdValidationRuleService GroupIdValidationRuleService
+@inject IRoomCodeValidationRuleService RoomCodeValidationRuleService
 
 <PageTitle>Groups</PageTitle>
 
 <h1>Travel groups</h1>
-<p class="text-muted">Lookup rooms assigned to a travel group.</p>
+<p class="text-muted">Lookup rooms assigned to a travel group or add new data.</p>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h5 class="card-title">Add travel group</h5>
+                <EditForm Model="newGroup" OnValidSubmit="SubmitGroup">
+                    <DataAnnotationsValidator />
+                    <div class="row g-3">
+                        <div class="col-sm-4">
+                            <label class="form-label" for="newGroupId">Group ID</label>
+                            <InputText id="newGroupId" class="form-control" @bind-Value="newGroup.GroupId" />
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label" for="arrival">Arrival date</label>
+                            <InputDate id="arrival" class="form-control" @bind-Value="newGroup.ArrivalDate" />
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label" for="assignRoom">Assign to room (optional)</label>
+                            <InputText id="assignRoom" class="form-control" @bind-Value="newGroup.RoomCode" />
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold">Travellers</span>
+                            <button class="btn btn-sm btn-outline-secondary" type="button" @onclick="AddTraveller">Add traveller</button>
+                        </div>
+                        @for (var i = 0; i < newGroup.Travellers.Count; i++)
+                        {
+                            var traveller = newGroup.Travellers[i];
+                            <div class="row g-2 align-items-end mb-2">
+                                <div class="col-sm-4">
+                                    <label class="form-label" for=@($"surname-{i}")>Surname</label>
+                                    <InputText id=@($"surname-{i}") class="form-control" @bind-Value="traveller.Surname" />
+                                </div>
+                                <div class="col-sm-4">
+                                    <label class="form-label" for=@($"firstname-{i}")>First name</label>
+                                    <InputText id=@($"firstname-{i}") class="form-control" @bind-Value="traveller.FirstName" />
+                                </div>
+                                <div class="col-sm-3">
+                                    <label class="form-label" for=@($"dob-{i}")>Date of birth</label>
+                                    <InputDate id=@($"dob-{i}") class="form-control" @bind-Value="traveller.DateOfBirth" />
+                                </div>
+                                <div class="col-sm-1 text-end">
+                                    <button class="btn btn-outline-danger" type="button" title="Remove traveller" @onclick="(() => RemoveTraveller(i))">×</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(addGroupError))
+                    {
+                        <div class="alert alert-warning">@addGroupError</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(addGroupSuccess))
+                    {
+                        <div class="alert alert-success">@addGroupSuccess</div>
+                    }
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-primary">Save group</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-12">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h5 class="card-title mb-0">All travel groups</h5>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="LoadLists">Refresh</button>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(assignMessage))
+                {
+                    <div class="alert alert-info">@assignMessage</div>
+                }
+                <div class="table-responsive">
+                    <table class="table align-middle">
+                        <thead>
+                            <tr>
+                                <th>Group</th>
+                                <th>Arrival</th>
+                                <th>Travellers</th>
+                                <th>Assigned room</th>
+                                <th>Assign room</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var group in allGroups)
+                            {
+                                var currentRoom = groupRoomLookup.TryGetValue(group.GroupId, out var roomCode) ? roomCode : null;
+                                var localGroupId = group.GroupId;
+                                <tr>
+                                    <td class="fw-semibold">@group.GroupId</td>
+                                    <td>@group.ArrivalDate.ToShortDateString()</td>
+                                    <td>@group.Travellers.Count</td>
+                                    <td>@(string.IsNullOrWhiteSpace(currentRoom) ? "-" : currentRoom)</td>
+                                    <td>
+                                        @if (string.IsNullOrWhiteSpace(currentRoom) && availableRooms.Any())
+                                        {
+                                            <InputSelect class="form-select form-select-sm mb-1"
+                                                         TValue="string"
+                                                         @bind-Value="selectedRoomByGroup[localGroupId]">
+                                                <option value="">Select room</option>
+                                                @foreach (var room in availableRooms)
+                                                {
+                                                    <option value="@room.RoomCode">@room.RoomCode (@room.BedCount beds)</option>
+                                                }
+                                            </InputSelect>
+                                            <button class="btn btn-sm btn-primary" @onclick="(() => AssignRoom(localGroupId))">Assign</button>
+                                        }
+                                        else if (string.IsNullOrWhiteSpace(currentRoom))
+                                        {
+                                            <span class="text-muted small">No empty rooms</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted small">Assigned</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <div class="row g-2 align-items-end mb-3">
     <div class="col-sm-4">
@@ -70,6 +202,44 @@
     private string? errorMessage;
     private bool hasSearched;
 
+    private readonly NewGroupModel newGroup = new();
+    private string? addGroupError;
+    private string? addGroupSuccess;
+
+    private readonly List<TravelGroup> allGroups = new();
+    private readonly List<RoomView> availableRooms = new();
+    private readonly Dictionary<string, string> selectedRoomByGroup = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> groupRoomLookup = new(StringComparer.OrdinalIgnoreCase);
+    private string? assignMessage;
+
+    protected override void OnInitialized()
+    {
+        LoadLists();
+    }
+
+    private Task LoadLists()
+    {
+        allGroups.Clear();
+        availableRooms.Clear();
+        groupRoomLookup.Clear();
+
+        allGroups.AddRange(OccupancyService.GetAllGroups().OrderBy(g => g.GroupId));
+        availableRooms.AddRange(OccupancyService.GetAvailableRooms().OrderBy(r => r.RoomCode));
+
+        foreach (var room in OccupancyService.GetAllRooms())
+        {
+            if (!string.IsNullOrWhiteSpace(room.GroupId))
+                groupRoomLookup[room.GroupId] = room.RoomCode;
+        }
+
+        foreach (var group in allGroups)
+        {
+            selectedRoomByGroup.TryAdd(group.GroupId, string.Empty);
+        }
+
+        return Task.CompletedTask;
+    }
+
     private Task SearchGroup()
     {
         errorMessage = null;
@@ -100,5 +270,139 @@
         }
 
         return Task.CompletedTask;
+    }
+
+    private Task SubmitGroup()
+    {
+        addGroupError = null;
+        addGroupSuccess = null;
+        assignMessage = null;
+
+        var groupIdValue = newGroup.GroupId?.Trim();
+        if (string.IsNullOrWhiteSpace(groupIdValue) || !GroupIdValidationRuleService.IsValidGroupId(groupIdValue))
+        {
+            addGroupError = "Group IDs must be 6 characters, not start with 0 and contain up to 2 letters.";
+            return Task.CompletedTask;
+        }
+
+        var travellers = newGroup.Travellers
+            .Where(t => !string.IsNullOrWhiteSpace(t.Surname) && !string.IsNullOrWhiteSpace(t.FirstName))
+            .Select(t => new Traveller(t.Surname.Trim(), t.FirstName.Trim(), t.DateOfBirth, groupIdValue))
+            .ToList();
+
+        if (travellers.Count == 0)
+        {
+            addGroupError = "Add at least one traveller.";
+            return Task.CompletedTask;
+        }
+
+        var result = OccupancyService.AddGroup(new TravelGroup(groupIdValue, newGroup.ArrivalDate, travellers));
+        if (!result.Success)
+        {
+            addGroupError = result.Error ?? "Unable to add group.";
+            return Task.CompletedTask;
+        }
+
+        if (!string.IsNullOrWhiteSpace(newGroup.RoomCode))
+        {
+            var roomCode = newGroup.RoomCode.Trim();
+            var assignment = OccupancyService.AssignGroupToRoom(roomCode, groupIdValue);
+            if (!assignment.Success)
+            {
+                addGroupError = assignment.Error ?? $"Unable to assign group to room {roomCode}.";
+                return Task.CompletedTask;
+            }
+        }
+
+        addGroupSuccess = $"Group {groupIdValue} added.";
+        newGroup.Reset();
+        LoadLists();
+        return Task.CompletedTask;
+    }
+
+    private Task AssignRoom(string groupIdValue)
+    {
+        assignMessage = null;
+        if (!selectedRoomByGroup.TryGetValue(groupIdValue, out var roomCode) || string.IsNullOrWhiteSpace(roomCode))
+        {
+            assignMessage = "Select a room to assign.";
+            return Task.CompletedTask;
+        }
+
+        var group = allGroups.FirstOrDefault(g => string.Equals(g.GroupId, groupIdValue, StringComparison.OrdinalIgnoreCase));
+        if (group is null)
+        {
+            assignMessage = "Group not found.";
+            return Task.CompletedTask;
+        }
+
+        var room = availableRooms.FirstOrDefault(r => string.Equals(r.RoomCode, roomCode, StringComparison.OrdinalIgnoreCase));
+        if (room is null)
+        {
+            assignMessage = "Room not found.";
+            return Task.CompletedTask;
+        }
+
+        if (group.Travellers.Count > room.BedCount)
+        {
+            assignMessage = $"Room {roomCode} has only {room.BedCount} bed(s), but group {groupIdValue} has {group.Travellers.Count} traveller(s).";
+            return Task.CompletedTask;
+        }
+
+        var result = OccupancyService.AssignGroupToRoom(roomCode, groupIdValue);
+        assignMessage = result.Success
+            ? $"Assigned group {groupIdValue} to room {roomCode}."
+            : result.Error ?? "Unable to assign room.";
+
+        selectedRoomByGroup[groupIdValue] = string.Empty;
+        LoadLists();
+        return Task.CompletedTask;
+    }
+
+    private void AddTraveller()
+    {
+        newGroup.Travellers.Add(new TravellerModel());
+    }
+
+    private void RemoveTraveller(int index)
+    {
+        if (index >= 0 && index < newGroup.Travellers.Count)
+        {
+            newGroup.Travellers.RemoveAt(index);
+        }
+    }
+
+    private class NewGroupModel
+    {
+        [Required]
+        public string GroupId { get; set; } = string.Empty;
+
+        [Required]
+        public DateOnly ArrivalDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+
+        public string? RoomCode { get; set; }
+
+        public List<TravellerModel> Travellers { get; } = new() { new TravellerModel() };
+
+        public void Reset()
+        {
+            GroupId = string.Empty;
+            ArrivalDate = DateOnly.FromDateTime(DateTime.Today);
+            RoomCode = null;
+            Travellers.Clear();
+            Travellers.Add(new TravellerModel());
+        }
+    }
+
+    private class TravellerModel
+    {
+        [Required]
+        public string Surname { get; set; } = string.Empty;
+
+        [Required]
+        public string FirstName { get; set; } = string.Empty;
+
+        [Required]
+        public DateOnly DateOfBirth { get; set; } = DateOnly.FromDateTime(DateTime.Today.AddYears(-18));
     }
 }

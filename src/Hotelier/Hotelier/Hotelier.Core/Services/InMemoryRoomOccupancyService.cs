@@ -7,8 +7,8 @@ namespace Hotelier.Core.Services;
 
 public class InMemoryRoomOccupancyService : IRoomOccupancyService
 {
-    private readonly Dictionary<string, TravelGroup> _groups;
-    private readonly Dictionary<string, RoomState> _rooms;
+    private readonly Dictionary<string, TravelGroup> _groups = [];
+    private readonly Dictionary<string, RoomState> _rooms = [];
     private readonly ILogger<InMemoryRoomOccupancyService> _logger;
     private readonly ValidationRulesCollection _validationRulesCollection;
 
@@ -16,10 +16,27 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
     {
         _logger = logger;
         _validationRulesCollection = validationRulesCollection;
-
-        _groups = SeedGroups();
-        _rooms = SeedRooms();
         _logger.LogInformation("InMemoryRoomOccupancyService initialized with {RoomCount} rooms and {GroupCount} groups.", _rooms.Count, _groups.Count);
+    }
+
+    public void SeedWithDummyData()
+    {
+        if (_groups.Count > 0 || _rooms.Count > 0)
+        {
+            return;
+        }
+
+        var seedGroups = SeedGroups();
+        foreach (var kvp in seedGroups)
+        {
+            _groups[kvp.Key] = kvp.Value;
+        }
+
+        var rooms = SeedRooms();
+        foreach (var kvp in rooms)
+        {
+            _rooms[kvp.Key] = kvp.Value;
+        }
     }
 
     public IEnumerable<RoomOccupancy> GetOccupiedRooms(DateOnly date)
@@ -31,6 +48,21 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
 
         _logger.LogInformation("Retrieved {Count} occupied rooms for {Date}.", result.Count(), date);
         return result;
+    }
+
+    public IEnumerable<RoomView> GetAllRooms()
+    {
+        return _rooms.Values
+            .Select(ToRoomView)
+            .ToList();
+    }
+
+    public IEnumerable<RoomView> GetAvailableRooms()
+    {
+        return _rooms.Values
+            .Where(r => r.GroupId is null && r.Occupants.Count == 0)
+            .Select(ToRoomView)
+            .ToList();
     }
 
     public IEnumerable<RoomOccupancy> GetRoomsByGroup(string groupId)
@@ -51,6 +83,8 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
         _logger.LogInformation("Retrieved {Count} rooms for group {GroupId}.", result.Count, groupId);
         return result;
     }
+
+    public IEnumerable<TravelGroup> GetAllGroups() => _groups.Values.ToList();
 
     public Option<RoomOccupancy> GetRoom(string roomCode)
     {
@@ -74,6 +108,45 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
         }
 
         return room;
+    }
+
+    public AssignGroupToRoomResult AssignGroupToRoom(string roomCode, string groupId)
+    {
+        if (!_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(roomCode))
+        {
+            _logger.LogWarning("AssignGroupToRoom failed due to invalid room code: {RoomCode}.", roomCode);
+            return new AssignGroupToRoomResult(false, "Room codes must be 4 digits and numeric only.", Option.None<RoomView>());
+        }
+
+        if (!_validationRulesCollection.GroupIdValidationRuleService.IsValidGroupId(groupId))
+        {
+            _logger.LogWarning("AssignGroupToRoom failed due to invalid group id: {GroupId}.", groupId);
+            return new AssignGroupToRoomResult(false, "Group IDs must be 6 characters, not start with 0 and contain up to 2 letters.", Option.None<RoomView>());
+        }
+
+        if (!_rooms.TryGetValue(roomCode, out var room))
+        {
+            _logger.LogWarning("AssignGroupToRoom failed: room {RoomCode} not found.", roomCode);
+            return new AssignGroupToRoomResult(false, $"Room {roomCode} was not found.", Option.None<RoomView>());
+        }
+
+        if (!_groups.TryGetValue(groupId, out var group))
+        {
+            _logger.LogWarning("AssignGroupToRoom failed: group {GroupId} not found.", groupId);
+            return new AssignGroupToRoomResult(false, $"Group {groupId} does not exist.", Option.None<RoomView>());
+        }
+
+        if (room.GroupId is not null || room.Occupants.Count > 0)
+        {
+            _logger.LogWarning("AssignGroupToRoom failed: room {RoomCode} already assigned.", roomCode);
+            return new AssignGroupToRoomResult(false, "Room is already assigned.", Option.None<RoomView>());
+        }
+
+        room.AssignGroup(group.GroupId);
+        AssignGroupTravellers(room, group, room.BedCount);
+
+        _logger.LogInformation("Assigned group {GroupId} to room {RoomCode}.", groupId, roomCode);
+        return new AssignGroupToRoomResult(true, null, Option<RoomView>.Some(ToRoomView(room)));
     }
 
     public MoveTravellerResult MoveTraveller(MoveTravellerRequest request)
@@ -141,6 +214,96 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
         return new MoveTravellerResult(true, null, ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
     }
 
+    public AddGroupResult AddGroup(TravelGroup group)
+    {
+        if (group is null)
+        {
+            _logger.LogWarning("AddGroup called with null group.");
+            return new AddGroupResult(false, "Group was empty.", Option.None<TravelGroup>());
+        }
+
+        var groupId = group.GroupId?.Trim();
+        if (string.IsNullOrWhiteSpace(groupId) || !_validationRulesCollection.GroupIdValidationRuleService.IsValidGroupId(groupId))
+        {
+            _logger.LogWarning("AddGroup failed due to invalid group id: {GroupId}.", group.GroupId);
+            return new AddGroupResult(false, "Group IDs must be 6 characters, not start with 0 and contain up to 2 letters.", Option.None<TravelGroup>());
+        }
+
+        if (_groups.ContainsKey(groupId))
+        {
+            _logger.LogWarning("AddGroup failed: group {GroupId} already exists.", groupId);
+            return new AddGroupResult(false, $"Group {groupId} already exists.", Option.None<TravelGroup>());
+        }
+
+        var travellers = (group.Travellers ?? Array.Empty<Traveller>())
+            .Where(t => !string.IsNullOrWhiteSpace(t.Surname) && !string.IsNullOrWhiteSpace(t.FirstName))
+            .Select(t => new Traveller(t.Surname.Trim(), t.FirstName.Trim(), t.DateOfBirth, groupId))
+            .ToList();
+
+        var storedGroup = new TravelGroup(groupId, group.ArrivalDate, travellers);
+        _groups[groupId] = storedGroup;
+
+        _logger.LogInformation("Group {GroupId} added with {TravellerCount} travellers.", groupId, travellers.Count);
+        return new AddGroupResult(true, null, Option<TravelGroup>.Some(storedGroup));
+    }
+
+    public AddRoomResult AddRoom(AddRoomRequest request)
+    {
+        if (request is null)
+        {
+            _logger.LogWarning("AddRoom called with null request.");
+            return new AddRoomResult(false, "Room details were empty.", Option.None<RoomOccupancy>());
+        }
+
+        if (!_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(request.RoomCode))
+        {
+            _logger.LogWarning("AddRoom failed due to invalid room code: {RoomCode}.", request.RoomCode);
+            return new AddRoomResult(false, "Room codes must be 4 digits and numeric only.", Option.None<RoomOccupancy>());
+        }
+
+        if (request.BedCount <= 0)
+        {
+            _logger.LogWarning("AddRoom failed due to invalid bed count for room {RoomCode}.", request.RoomCode);
+            return new AddRoomResult(false, "Bed count must be at least 1.", Option.None<RoomOccupancy>());
+        }
+
+        if (_rooms.ContainsKey(request.RoomCode))
+        {
+            _logger.LogWarning("AddRoom failed: room {RoomCode} already exists.", request.RoomCode);
+            return new AddRoomResult(false, $"Room {request.RoomCode} already exists.", Option.None<RoomOccupancy>());
+        }
+
+        RoomState roomState;
+        if (!string.IsNullOrWhiteSpace(request.GroupId))
+        {
+            var groupId = request.GroupId.Trim();
+            if (!_validationRulesCollection.GroupIdValidationRuleService.IsValidGroupId(groupId))
+            {
+                _logger.LogWarning("AddRoom failed due to invalid group id {GroupId} for room {RoomCode}.", groupId, request.RoomCode);
+                return new AddRoomResult(false, "Assigned group ID is invalid.", Option.None<RoomOccupancy>());
+            }
+
+            if (!_groups.TryGetValue(groupId, out var group))
+            {
+                _logger.LogWarning("AddRoom failed: group {GroupId} not found for room {RoomCode}.", groupId, request.RoomCode);
+                return new AddRoomResult(false, $"Group {groupId} does not exist.", Option.None<RoomOccupancy>());
+            }
+
+            roomState = new RoomState(request.RoomCode.Trim(), request.BedCount, groupId);
+            AssignGroupTravellers(roomState, group, request.BedCount);
+        }
+        else
+        {
+            roomState = new RoomState(request.RoomCode.Trim(), request.BedCount, null);
+        }
+
+        _rooms[roomState.RoomCode] = roomState;
+
+        var occupancy = ToRoomOccupancy(roomState);
+        _logger.LogInformation("Room {RoomCode} added with {Beds} beds.", roomState.RoomCode, roomState.BedCount);
+        return new AddRoomResult(true, null, occupancy);
+    }
+
     private Option<RoomOccupancy> ToRoomOccupancy(RoomState state)
     {
         if (state.GroupId is null || state.Occupants.Count == 0)
@@ -154,6 +317,17 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
         }
 
         return Option<RoomOccupancy>.Some(new RoomOccupancy(state.RoomCode, state.BedCount, group.GroupId, group.ArrivalDate, state.Occupants.ToList()));
+    }
+
+    private RoomView ToRoomView(RoomState state)
+    {
+        TravelGroup? group = null;
+        if (state.GroupId is not null)
+        {
+            _groups.TryGetValue(state.GroupId, out group);
+        }
+
+        return new RoomView(state.RoomCode, state.BedCount, group?.GroupId, group?.ArrivalDate, state.Occupants.ToList());
     }
 
     private Dictionary<string, TravelGroup> SeedGroups()
@@ -180,11 +354,18 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
             new("Nguyen", "Tuan", new DateOnly(1991, 2, 14), "B98765")
         });
 
+        var weekendFriends2 = new TravelGroup("B98777", tomorrow, new List<Traveller>
+        {
+            new("Khan", "Tuan", new DateOnly(1992, 9, 3), "B98777"),
+            new("Nguyen", "Aisha", new DateOnly(1991, 2, 14), "B98777")
+        });
+
         return new Dictionary<string, TravelGroup>(StringComparer.OrdinalIgnoreCase)
         {
             { alpineAdventurers.GroupId, alpineAdventurers },
             { cityBreakers.GroupId, cityBreakers },
-            { weekendFriends.GroupId, weekendFriends }
+            { weekendFriends.GroupId, weekendFriends },
+            { weekendFriends2.GroupId, weekendFriends2 }
         };
     }
 
