@@ -149,69 +149,71 @@ public class InMemoryRoomOccupancyService : IRoomOccupancyService
         return new AssignGroupToRoomResult(true, null, Option<RoomView>.Some(ToRoomView(room)));
     }
 
-    public MoveTravellerResult MoveTraveller(MoveTravellerRequest request)
+    public MoveGroupResult MoveGroup(MoveGroupRequest request)
     {
         if (request is null)
         {
-            _logger.LogWarning("MoveTraveller called with null request.");
-            return new MoveTravellerResult(false, "Move request was empty.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
+            _logger.LogWarning("MoveGroup called with null request.");
+            return new MoveGroupResult(false, "Move request was empty.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
-        _logger.LogInformation("Attempting to move traveller {Surname}, {FirstName} from {FromRoom} to {ToRoom}.", request.Surname, request.FirstName, request.FromRoomCode, request.ToRoomCode);
+        _logger.LogInformation("Attempting to move group {GroupId} from {FromRoom} to {ToRoom}.", request.GroupId, request.FromRoomCode, request.ToRoomCode);
 
         if (!_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(request.FromRoomCode) || !_validationRulesCollection.RoomCodeValidationRuleService.IsValidRoomCode(request.ToRoomCode))
         {
-            _logger.LogWarning("MoveTraveller failed due to invalid room codes: {FromRoom} or {ToRoom}.", request.FromRoomCode, request.ToRoomCode);
-            return new MoveTravellerResult(false, "Room codes must be 4 digits and numeric only.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
+            _logger.LogWarning("MoveGroup failed due to invalid room codes: {FromRoom} or {ToRoom}.", request.FromRoomCode, request.ToRoomCode);
+            return new MoveGroupResult(false, "Room codes must be 4 digits and numeric only.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
+        }
+
+        if (!_validationRulesCollection.GroupIdValidationRuleService.IsValidGroupId(request.GroupId))
+        {
+            _logger.LogWarning("MoveGroup failed due to invalid group id: {GroupId}.", request.GroupId);
+            return new MoveGroupResult(false, "Group IDs must be 6 characters, not start with 0 and contain up to 2 letters.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
         if (!_rooms.TryGetValue(request.FromRoomCode, out var fromRoom))
         {
-            _logger.LogWarning("MoveTraveller failed: source room {FromRoom} not found.", request.FromRoomCode);
-            return new MoveTravellerResult(false, $"Room {request.FromRoomCode} was not found.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
+            _logger.LogWarning("MoveGroup failed: source room {FromRoom} not found.", request.FromRoomCode);
+            return new MoveGroupResult(false, $"Room {request.FromRoomCode} was not found.", Option.None<RoomOccupancy>(), Option.None<RoomOccupancy>());
         }
 
         if (!_rooms.TryGetValue(request.ToRoomCode, out var toRoom))
         {
-            _logger.LogWarning("MoveTraveller failed: destination room {ToRoom} not found.", request.ToRoomCode);
-            return new MoveTravellerResult(false, $"Room {request.ToRoomCode} was not found.", ToRoomOccupancy(fromRoom), Option.None<RoomOccupancy>());
+            _logger.LogWarning("MoveGroup failed: destination room {ToRoom} not found.", request.ToRoomCode);
+            return new MoveGroupResult(false, $"Room {request.ToRoomCode} was not found.", ToRoomOccupancy(fromRoom), Option.None<RoomOccupancy>());
         }
 
-        var traveller = fromRoom.Occupants.FirstOrDefault(t =>
-            string.Equals(t.Surname, request.Surname, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(t.FirstName, request.FirstName, StringComparison.OrdinalIgnoreCase)
-            && t.DateOfBirth == request.DateOfBirth);
-
-        if (traveller is null)
+        if (!string.Equals(fromRoom.GroupId, request.GroupId, StringComparison.OrdinalIgnoreCase))
         {
-            _logger.LogWarning("MoveTraveller failed: traveller not found in room {FromRoom}.", request.FromRoomCode);
-            return new MoveTravellerResult(false, "Traveller was not found in the source room.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
+            _logger.LogWarning("MoveGroup failed: group {GroupId} not assigned to room {FromRoom}.", request.GroupId, request.FromRoomCode);
+            return new MoveGroupResult(false, $"Group {request.GroupId} is not assigned to room {request.FromRoomCode}.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
         }
 
-        if (toRoom.Occupants.Count >= toRoom.BedCount)
+        if (toRoom.GroupId is not null || toRoom.Occupants.Count > 0)
         {
-            _logger.LogWarning("MoveTraveller failed: destination room {ToRoom} full.", request.ToRoomCode);
-            return new MoveTravellerResult(false, "Destination room has no remaining beds.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
+            _logger.LogWarning("MoveGroup failed: destination room {ToRoom} already occupied.", request.ToRoomCode);
+            return new MoveGroupResult(false, "Destination room is already occupied.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
         }
 
-        if (toRoom.GroupId is not null && !string.Equals(toRoom.GroupId, traveller.GroupId, StringComparison.OrdinalIgnoreCase))
+        if (fromRoom.Occupants.Count > toRoom.BedCount)
         {
-            _logger.LogWarning("MoveTraveller failed: destination room {ToRoom} reserved for another group {GroupId}.", request.ToRoomCode, toRoom.GroupId);
-            return new MoveTravellerResult(false, "Destination room is reserved for another travel group.", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
+            _logger.LogWarning("MoveGroup failed: destination room {ToRoom} has insufficient beds ({Beds}) for group of {Count}.", request.ToRoomCode, toRoom.BedCount, fromRoom.Occupants.Count);
+            return new MoveGroupResult(false, $"Destination room has only {toRoom.BedCount} bed(s), but group has {fromRoom.Occupants.Count} traveller(s).", ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
         }
 
-        fromRoom.Occupants.Remove(traveller);
-        if (!fromRoom.Occupants.Any())
+        var travellersToMove = fromRoom.Occupants.ToList();
+        fromRoom.Occupants.Clear();
+        fromRoom.ClearGroup();
+
+        toRoom.AssignGroup(request.GroupId);
+        foreach (var traveller in travellersToMove)
         {
-            fromRoom.ClearGroup();
+            toRoom.Occupants.Add(traveller);
         }
 
-        toRoom.AssignGroup(traveller.GroupId);
-        toRoom.Occupants.Add(traveller);
+        _logger.LogInformation("Group {GroupId} moved from {FromRoom} to {ToRoom}.", request.GroupId, request.FromRoomCode, request.ToRoomCode);
 
-        _logger.LogInformation("Traveller {Surname}, {FirstName} moved from {FromRoom} to {ToRoom}.", traveller.Surname, traveller.FirstName, request.FromRoomCode, request.ToRoomCode);
-
-        return new MoveTravellerResult(true, null, ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
+        return new MoveGroupResult(true, null, ToRoomOccupancy(fromRoom), ToRoomOccupancy(toRoom));
     }
 
     public AddGroupResult AddGroup(TravelGroup group)

@@ -2,10 +2,11 @@
 @attribute [Authorize]
 @inject IRoomOccupancyService OccupancyService
 @inject IRoomCodeValidationRuleService RoomCodeValidationRuleService
-<PageTitle>Move traveller</PageTitle>
+@inject IGroupIdValidationRuleService GroupIdValidationRuleService
+<PageTitle>Move travel group</PageTitle>
 
-<h1>Move a traveller</h1>
-<p class="text-muted">Update occupancy by moving a traveller between rooms using the in-memory service.</p>
+<h1>Move a travel group</h1>
+<p class="text-muted">Move an entire travel group from one room to another.</p>
 
 <EditForm Model="form" OnValidSubmit="SubmitMove">
     <DataAnnotationsValidator />
@@ -23,24 +24,14 @@
             <ValidationMessage For="() => form.ToRoomCode" />
         </div>
         <div class="col-md-3">
-            <label class="form-label" for="surname">Surname</label>
-            <InputText id="surname" class="form-control" @bind-Value="form.Surname" />
-            <ValidationMessage For="() => form.Surname" />
-        </div>
-        <div class="col-md-3">
-            <label class="form-label" for="firstName">First name</label>
-            <InputText id="firstName" class="form-control" @bind-Value="form.FirstName" />
-            <ValidationMessage For="() => form.FirstName" />
-        </div>
-        <div class="col-md-3">
-            <label class="form-label" for="dob">Date of birth</label>
-            <InputDate @bind-Value="form.DateOfBirth" id="dob" class="form-control" />
-            <ValidationMessage For="() => form.DateOfBirth" />
+            <label class="form-label" for="groupId">Group ID</label>
+            <InputText id="groupId" class="form-control" @bind-Value="form.GroupId" />
+            <ValidationMessage For="() => form.GroupId" />
         </div>
     </div>
 
     <div class="mt-3 d-flex gap-2">
-        <button type="submit" class="btn btn-primary">Move traveller</button>
+        <button type="submit" class="btn btn-primary">Move group</button>
         <button type="button" class="btn btn-outline-secondary" @onclick="Reset">Reset</button>
     </div>
 </EditForm>
@@ -55,7 +46,7 @@
     <div class="alert @(result.Success ? "alert-success" : "alert-danger") mt-3">
         @if (result.Success)
         {
-            <span>Traveller moved from room @result.FromRoom.Match(s => s.RoomCode, () => "n/a") to @result.ToRoom.Match(s => s.RoomCode, () => "n/a").</span>
+            <span>Group moved from room @result.FromRoom.Match(s => s.RoomCode, () => "n/a") to @result.ToRoom.Match(s => s.RoomCode, () => "n/a").</span>
         }
         else
         {
@@ -80,8 +71,8 @@
 }
 
 @code {
-    private readonly MoveTravellerForm form = new();
-    private MoveTravellerResult? result;
+    private readonly MoveGroupForm form = new();
+    private MoveGroupResult? result;
     private string? submitError;
     private bool submitted;
 
@@ -91,26 +82,30 @@
         result = null;
         submitted = true;
 
-        if (form.DateOfBirth is null)
+        if (!RoomCodeValidationRuleService.IsValidRoomCode(form.FromRoomCode))
         {
-            submitError = "Date of birth is required.";
+            submitError = "From room code must be 4 numeric digits.";
             return Task.CompletedTask;
         }
 
-        if (!RoomCodeValidationRuleService.IsValidRoomCode(form.FromRoomCode) || !RoomCodeValidationRuleService.IsValidRoomCode(form.ToRoomCode))
+        if (!RoomCodeValidationRuleService.IsValidRoomCode(form.ToRoomCode))
         {
-            submitError = "Room codes must be 4 numeric digits.";
+            submitError = "To room code must be 4 numeric digits.";
             return Task.CompletedTask;
         }
 
-        var request = new MoveTravellerRequest(
+        if (!GroupIdValidationRuleService.IsValidGroupId(form.GroupId))
+        {
+            submitError = "Group IDs must be 6 characters, not start with 0 and contain up to 2 letters.";
+            return Task.CompletedTask;
+        }
+
+        var request = new MoveGroupRequest(
             form.FromRoomCode.Trim(),
             form.ToRoomCode.Trim(),
-            form.Surname.Trim(),
-            form.FirstName.Trim(),
-            form.DateOfBirth.Value);
+            form.GroupId.Trim());
 
-        result = OccupancyService.MoveTraveller(request);
+        result = OccupancyService.MoveGroup(request);
 
         if (!result.Success)
         {
@@ -170,7 +165,7 @@
         builder.CloseElement();
     };
 
-    private class MoveTravellerForm
+    private class MoveGroupForm
     {
         [Required]
         public string FromRoomCode { get; set; } = string.Empty;
@@ -179,21 +174,13 @@
         public string ToRoomCode { get; set; } = string.Empty;
 
         [Required]
-        public string Surname { get; set; } = string.Empty;
-
-        [Required]
-        public string FirstName { get; set; } = string.Empty;
-
-        [Required]
-        public DateOnly? DateOfBirth { get; set; } = DateOnly.FromDateTime(DateTime.Today.AddYears(-18));
+        public string GroupId { get; set; } = string.Empty;
 
         public void Reset()
         {
             FromRoomCode = string.Empty;
             ToRoomCode = string.Empty;
-            Surname = string.Empty;
-            FirstName = string.Empty;
-            DateOfBirth = DateOnly.FromDateTime(DateTime.Today.AddYears(-18));
+            GroupId = string.Empty;
         }
     }
 }
