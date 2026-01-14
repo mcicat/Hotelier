@@ -6,7 +6,8 @@ var postgres = builder.AddPostgres("postgres");
 var roomOccupancyDb = postgres.AddDatabase("roomoccupancy");
 
 var migrator = builder.AddProject<Projects.Hotelier_Migrator>("migrator")
-    .WithReference(roomOccupancyDb);
+    .WithReference(roomOccupancyDb)
+    .WaitFor(roomOccupancyDb);
 
 builder.AddProject<Projects.Hotelier>("hotelier")
     .WithReference(roomOccupancyDb)
