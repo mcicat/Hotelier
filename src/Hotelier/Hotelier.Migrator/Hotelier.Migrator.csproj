@@ -14,7 +14,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\Hotelier\Hotelier.Core\Services\Persistence\Schema\schema.sql" Link="schema.sql">
+    <None Include="..\Hotelier.Core\Services\Persistence\Schema\schema.sql" Link="schema.sql">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

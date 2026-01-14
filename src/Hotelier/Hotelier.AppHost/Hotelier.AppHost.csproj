@@ -18,8 +18,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Hotelier\Hotelier.Web\Hotelier.Web.csproj" />
-    <ProjectReference Include="..\Hotelier\Hotelier\Hotelier.csproj">
+    <ProjectReference Include="..\Hotelier.Web\Hotelier.Web.csproj" />
+    <ProjectReference Include="..\Hotelier\Hotelier.csproj">
       <SetTargetFramework>TargetFramework=net10.0</SetTargetFramework>
     </ProjectReference>
     <ProjectReference Include="..\Hotelier.Migrator\Hotelier.Migrator.csproj" />

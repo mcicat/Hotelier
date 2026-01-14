@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Hotelier.ServiceDefaults\Hotelier.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\Hotelier.ServiceDefaults\Hotelier.ServiceDefaults.csproj" />
     <ProjectReference Include="..\Hotelier.Shared\Hotelier.Shared.csproj" />
   </ItemGroup>
 
