@@ -66,7 +66,7 @@ public sealed class PostgresRoomOccupancyServiceTests : IRoomOccupancyServiceTes
         await connection.OpenAsync();
 
         // Read and execute schema
-        var schemaRoot = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "..", "Hotelier", "Hotelier", "Hotelier.Core", "Services", "Persistence", "Schema")); 
+        var schemaRoot = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "..", "Hotelier", "Hotelier.Core", "Services", "Persistence", "Schema")); 
         var schemaPath = Path.Combine(schemaRoot, "schema.sql");
         if (File.Exists(schemaPath))
         {
