@@ -1,7 +1,19 @@
+using Aspire.Hosting;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddProject<Projects.Hotelier>("hotelier");
+var postgres = builder.AddPostgres("postgres");
+var roomOccupancyDb = postgres.AddDatabase("roomoccupancy");
 
-builder.AddProject<Projects.Hotelier_Web>("hotelier-web");
+var migrator = builder.AddProject<Projects.Hotelier_Migrator>("migrator")
+    .WithReference(roomOccupancyDb);
+
+builder.AddProject<Projects.Hotelier>("hotelier")
+    .WithReference(roomOccupancyDb)
+    .WaitFor(migrator);
+
+builder.AddProject<Projects.Hotelier_Web>("hotelier-web")
+    .WithReference(roomOccupancyDb)
+    .WaitFor(migrator);
 
 builder.Build().Run();

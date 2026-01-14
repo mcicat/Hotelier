@@ -13,10 +13,9 @@ public class PostgresRoomOccupancyService : IRoomOccupancyService
     private readonly ILogger<PostgresRoomOccupancyService> _logger;
     private readonly ValidationRulesCollection _validationRulesCollection;
 
-    public PostgresRoomOccupancyService(
-        string connectionString,
-        ILogger<PostgresRoomOccupancyService> logger,
-        ValidationRulesCollection validationRulesCollection)
+    public PostgresRoomOccupancyService(string connectionString,
+                                        ILogger<PostgresRoomOccupancyService> logger,
+                                        ValidationRulesCollection validationRulesCollection)
     {
         _connectionString = connectionString;
         _logger = logger;

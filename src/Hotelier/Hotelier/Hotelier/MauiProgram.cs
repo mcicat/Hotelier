@@ -1,4 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
+using Hotelier.Core.Services.Persistence;
 using Hotelier.Shared.Services;
 using Hotelier.Services;
 using Hotelier.Core.Services;
@@ -19,9 +21,27 @@ public static class MauiProgram
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
             });
 
-        // Add device-specific services used by the Hotelier.Shared project
+        builder.Configuration
+            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: true)
+            .AddEnvironmentVariables();
+
         builder.Services.AddSingleton<IFormFactor, FormFactor>();
-        builder.Services.AddSingleton<IRoomOccupancyService, InMemoryRoomOccupancyService>();
+
+        var roomOccupancyConnectionString = builder.Configuration.GetConnectionString("roomoccupancy");
+
+        if (string.IsNullOrWhiteSpace(roomOccupancyConnectionString))
+        {
+            // Fall back to in-memory data when no connection string is provided (e.g., direct Maui run without AppHost)
+            builder.Services.AddSingleton<IRoomOccupancyService, InMemoryRoomOccupancyService>();
+        }
+        else
+        {
+            builder.Services.AddSingleton<IRoomOccupancyService>(sp =>
+                new PostgresRoomOccupancyService(
+                    roomOccupancyConnectionString,
+                    sp.GetRequiredService<ILogger<PostgresRoomOccupancyService>>(),
+                    sp.GetRequiredService<ValidationRulesCollection>()));
+        }
         builder.Services.AddDefaultValidationRules();
 
         builder.Services.AddAuthorizationCore();
